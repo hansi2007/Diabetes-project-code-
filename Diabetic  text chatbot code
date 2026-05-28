@@ -1,0 +1,422 @@
+# A simple, NLTK-based public health chatbot.
+# This script uses the Natural Language Toolkit (NLTK) for basic
+# text processing to create a more robust conversational experience
+# than a simple keyword search.
+
+# If you get a "LookupError", you need to download the required NLTK data.
+# To do this, open your Python interpreter or run the following lines:
+#
+# import nltk
+# nltk.download('punkt')
+# nltk.download('wordnet')
+# nltk.download('omw-1.4')
+#
+# You only need to do this once.
+
+import random
+from nltk.tokenize import word_tokenize
+from nltk.stem import WordNetLemmatizer
+
+try:
+    # Initialize the lemmatizer
+    lemmatizer = WordNetLemmatizer()
+except LookupError:
+    print("Error: Required NLTK data is not downloaded.")
+    print("Please run the following commands to fix this:")
+    print("\nimport nltk")
+    print("nltk.download('punkt')")
+    print("nltk.download('wordnet')")
+    print("nltk.download('omw-1.4')\n")
+    exit()
+
+# Sample dataset of health-related intents.
+# This structure is similar to what you would find in Rasa's NLU file.
+# Each intent has a list of example patterns and a list of possible responses.
+intents = {
+    "greeting": {
+        "patterns": ["hello", "hi", "hey", "greetings"],
+        "responses": ["Hello! I am a public health chatbot. How can I help you today?",
+                      "Hi there! What would you like to know about public health?",
+                      "Greetings! I can assist with questions about preventive health and common symptoms."]
+    },
+    "fever": {
+        "patterns": ["I have a fever", "fever", "is a fever a symptom"],
+        "responses": ["A fever is an increase in body temperature. It is often a sign of infection. Rest, stay hydrated, and consult a doctor if it persists.",
+                      "If you have a persistent fever, it is important to see a healthcare professional."]
+    },
+    "cough": {
+        "patterns": ["I'm coughing", "have a cough", "my throat hurts and I'm coughing"],
+        "responses": ["A cough is a reflex that helps clear your airways. If your cough is severe or lasts for more than a week, please see a healthcare professional.",
+                      "A persistent cough should be evaluated by a doctor."]
+    },
+    "symptoms": {
+        "patterns": ["what are common symptoms", "symptoms of illness", "sickness symptoms"],
+        "responses": ["For any concerning symptoms, it's always best to consult a healthcare professional for a proper diagnosis.",
+                      "I can provide general information, but please see a doctor for a professional medical opinion."]
+    },
+    "hygiene": {
+        "patterns": ["how to stay healthy", "what is proper hygiene", "hand washing"],
+        "responses": ["Proper hygiene, such as frequent hand washing, can prevent the spread of many diseases.",
+                      "Wash your hands with soap and water for at least 20 seconds, especially before eating and after using the restroom."]
+    },
+    "vaccination": {
+        "patterns": ["about vaccination", "what are vaccines", "immunization"],
+        "responses": ["Vaccines are a safe and effective way to protect against infectious diseases. They work by preparing your body to fight off germs.",
+                      "Immunization protects individuals and communities. Check with your local health clinic for recommended schedules."]
+    },
+    "what_is_diabetes":{
+        "patterns": ["What is diabetes?","Explain diabetes","Can you define diabetes?","Tell me about diabetes","Meaning of diabetes"],
+        "responses": [" Diabetes mellitus is a chronic metabolic disease characterized by high blood glucose levels due to either insufficient insulin production (Type 1) or inability of the body to use insulin effectively (Type 2).",
+                      "Uncontrolled diabetes leads to hyperglycemia, which over time damages blood vessels, nerves, and vital organs."]
+    },
+    "causes":{
+        "patterns": ["What causes diabetes?","Why does diabetes happen?","Diabetes reasons"],
+        "responses": [" Causes of diabetes differ by type: \n- Type 1: Autoimmune destruction of pancreatic beta cells → little/no insulin. \n- Type 2: Insulin resistance + gradual beta-cell exhaustion. \n- Gestational: Hormonal changes during pregnancy → temporary insulin resistance. \n- Others: Genetic defects, pancreatic disease, certain drugs (like steroids)."]
+    },
+    "risk_factors":{
+        "patterns": ["Who is at risk of diabetes?","Risk factors of diabetes","Chances of getting diabetes" ],
+        "responses": [" Risk factors for diabetes: \n- Type 1: Family history, genetics, viral triggers. \n- Type 2: Obesity, sedentary lifestyle, poor diet, family history, age >40, PCOS. \n- Gestational: Overweight during pregnancy, history of large babies, family history of Type 2." ]
+    },
+    "diagnosis":{
+        "patterns": ["How is diabetes diagnosed?","Tests for diabetes","How do doctors confirm diabetes?"],
+        "responses": [" Common tests for diagnosis: \n- Fasting Blood Glucose ≥126 mg/dL (7.0 mmol/L). \n- HbA1c ≥6.5%. \n- Oral Glucose Tolerance Test (OGTT): ≥200 mg/dL after 2 hours. \n- Random Blood Glucose ≥200 mg/dL with symptoms.\n\nEarly diagnosis prevents complications." ]
+    },
+    "symptoms":{
+        "patterns": ["What are the symptoms of diabetes?","How do I know if I have diabetes?","Warning signs of diabetes"],
+        "responses": [" Classic symptoms: \n Polyuria (frequent urination) \n Polydipsia (excessive thirst) \n Polyphagia (excessive hunger) \n Unexplained weight loss (esp. Type 1) \n Fatigue \n Blurred vision \n Slow wound healing \n Numbness or tingling in feet/hands.\n\n Type 2 can remain silent for years!" ]
+    },
+    "effects_on_organs":{
+        "patterns": ["How does diabetes affect the body?","Organ damage in diabetes","Complications of diabetes"],
+        "responses": [" Organ effects: \n Eyes: Diabetic retinopathy, blindness risk. \n Kidneys: Diabetic nephropathy → dialysis. \n Nerves: Peripheral neuropathy, amputations. \n Heart: Coronary artery disease, stroke. \n Feet: Ulcers, poor circulation. \n Brain: Cognitive decline, dementia risk." ]
+    },
+    "complications":{
+        "patterns": ["What are the long-term complications of diabetes?","Does diabetes cause permanent damage?" ],
+        "responses": [" Long-term complications: \n- Microvascular: Retinopathy, nephropathy, neuropathy. \n- Macrovascular: Heart disease, stroke, peripheral artery disease. \n- Others: Gum disease, skin infections, depression.\n\nGood control of glucose, blood pressure, and cholesterol prevents many of these." ]
+    },
+    "treatment":{
+        "patterns": ["How is diabetes treated?","What is the treatment for diabetes?","Is there a cure for diabetes?"],
+        "responses": [ " Treatment depends on type: \n- Type 1: Insulin injections for life, glucose monitoring, healthy lifestyle. \n- Type 2: Lifestyle changes first → oral medications (e.g., metformin) → insulin if uncontrolled. \n- Gestational: Diet, exercise, insulin if required.\n\nNo permanent cure, but excellent control is possible."]
+    },
+    "medications":{
+        "patterns": ["What medicines are used in diabetes?","Best tablets for diabetes","List of diabetes drugs"],
+        "responses": [" Common medications: \n- Metformin (reduces liver glucose output). \n- Sulfonylureas (stimulate insulin release). \n- DPP-4 inhibitors, GLP-1 agonists (improve insulin secretion & reduce appetite). \n- SGLT2 inhibitors (remove glucose via urine). \n- Insulin (essential in Type 1, sometimes in Type 2)."]
+    },
+    "insulin":{
+        "patterns": ["Tell me about insulin","How does insulin work?","Types of insulin"],
+        "responses": [" Insulin is a hormone made by the pancreas that regulates blood sugar by allowing glucose to enter cells. \nTypes of insulin: \n- Rapid-acting (before meals). \n- Short-acting (regular insulin). \n- Intermediate-acting. \n- Long-acting (basal). \n\nCorrect use is life-saving in Type 1 diabetes." ]
+    },
+    "diet":{
+        "patterns": ["What food should diabetics eat?","Best diet for diabetes","Foods to avoid with diabetes" ],
+        "responses": [" Diabetic diet principles: \n- Prefer complex carbs (whole grains, legumes, oats). \n- High fiber (veggies, fruits in moderation). \n- Lean proteins (fish, eggs, beans). \n- Healthy fats (olive oil, nuts, seeds). \n Avoid: Refined sugar, fried foods, processed snacks, sweetened drinks.\n\n Follow plate method: 50% veggies, 25% protein, 25% carbs." ]
+    },
+    "exercise":{
+        "patterns": ["Is exercise good for diabetes?","Best workouts for diabetics","How much should diabetics exercise?"],
+        "responses": [" Exercise improves insulin sensitivity & lowers blood sugar. \n- Aerobic: Walking, jogging, swimming, cycling (150 min/week). \n- Resistance training: Strength/weights 2–3 times per week. \n- Flexibility: Yoga, stretching.\n Monitor blood sugar before and after workouts, especially if on insulin."]
+    },
+    "tracking":{
+        "patterns": ["How to track diabetes?","Monitoring blood sugar","Best way to manage sugar levels daily"],
+        "responses": [" Diabetes tracking includes: \n- Self-Monitoring Blood Glucose (SMBG) with glucometer. \n- Continuous Glucose Monitoring (CGM) devices. \n- HbA1c tests every 3–6 months. \n- Tracking diet, exercise, and medications daily.\n\n Helps adjust treatment & prevent emergencies."]
+    },
+    "emergency":{
+        "patterns": ["What to do in a diabetic emergency?","Low sugar emergency","High sugar emergency"],
+        "responses": [" Emergencies: \n- Hypoglycemia (<70 mg/dL): Eat glucose tablets/juice immediately. \n- Hyperglycemia (>300 mg/dL): Drink water, check ketones, seek medical help. \n- Ketoacidosis (Type 1 emergency): Rapid breathing, fruity breath, confusion → hospital immediately."]
+    },
+    "motivation":{
+        "patterns": ["Can I live a long life with diabetes?","Is diabetes manageable?","Give me motivation"],
+        "responses": [" Yes! With proper lifestyle, medicines, and monitoring, people with diabetes can live as long and healthy as those without it. \n Think of diabetes as a condition to be managed, not a limitation. Consistency in small habits creates huge long-term benefits."]
+    },
+    "polyuria":{
+        "patterns": ["What is polyuria?","Why do diabetics urinate a lot?","Frequent urination diabetes"],
+        "responses": [" Polyuria means excessive urination. It happens in diabetes because high blood sugar pulls extra water into urine through the kidneys." ]
+    },
+    "polydipsia":{
+        "patterns": ["What is polydipsia?","Why am I always thirsty?","Excessive thirst diabetes"],
+        "responses": [" Polydipsia means extreme thirst. In diabetes, dehydration from frequent urination triggers this symptom."]
+    },
+    "polyphagia":{
+        "patterns": ["What is polyphagia?","Why do I feel hungry all the time with diabetes?","Increased appetite diabetes"],
+        "responses": [" Polyphagia is excessive hunger. In uncontrolled diabetes, glucose cannot enter cells effectively, so the body keeps demanding more food."]
+    },
+    "hba1c":{
+        "patterns": ["What is HbA1c?","Meaning of HbA1c test","Why do doctors check HbA1c?"],
+        "responses": [" HbA1c reflects your average blood sugar levels over the last 2–3 months. A value ≥6.5% indicates diabetes."]
+    },
+    "metformin":{
+        "patterns": ["What is metformin?","How does metformin work?","Is metformin safe?" ],
+        "responses": [" Metformin is the first-line medication for Type 2 diabetes. It lowers glucose production in the liver and improves insulin sensitivity." ]
+    },
+    "insulin_rapid":{
+        "patterns": ["What is rapid-acting insulin?","How fast does insulin work?","When should I take rapid insulin?"],
+        "responses": [" Rapid-acting insulin works within 15 minutes and is taken before meals to control post-meal sugar spikes." ]
+    },
+    "insulin_long":{
+        "patterns": ["What is long-acting insulin?","Why do I need basal insulin?","Examples of long insulin"],
+        "responses": [" Long-acting insulin (basal insulin) provides steady background insulin for 24 hours. Examples: glargine, detemir." ]
+    },
+    "retinopathy":{
+        "patterns": ["What is diabetic retinopathy?","How does diabetes affect eyes?","Can diabetes cause blindness?" ],
+        "responses": [" Diabetic retinopathy is eye damage caused by high blood sugar damaging tiny blood vessels in the retina. It can cause blindness if untreated." ]
+    },
+    "nephropathy":{
+        "patterns": ["What is diabetic nephropathy?","Does diabetes damage kidneys?","Kidney disease from diabetes"],
+        "responses": ["Diabetic nephropathy is kidney damage caused by uncontrolled blood sugar and high blood pressure. It can lead to dialysis if untreated."]
+    },
+    "neuropathy":{
+        "patterns": ["What is diabetic neuropathy?", "Why do diabetics get numb feet?","Nerve damage in diabetes"],
+        "responses": [" Diabetic neuropathy is nerve damage from prolonged high blood sugar. It causes numbness, tingling, or pain, usually in the feet and hands."]
+    },
+    "non_diabetic_greeting":{
+        "patterns": ["I don't have diabetes","My sugar levels are normal","Doctor said I am not diabetic","I just want preventive tips","I am healthy now"],
+        "responses": ["That's great to hear!  Staying non-diabetic is all about maintaining healthy habits. Would you like tips on diet, exercise, or early prevention?",
+        "Awesome  Keeping diabetes away is possible with small lifestyle steps. Shall I share preventive care advice?" ]
+    },
+    "non_diabetic_prevention":{
+        "patterns": ["How can I prevent diabetes?","Prevention tips","How do I stay healthy?","How to avoid diabetes?"],
+        "responses": ["Here are proven prevention tips:\n Maintain a healthy weight\n Eat balanced meals (whole grains, fruits, vegetables, lean protein)\n Exercise at least 30 min daily\n Limit sugar-sweetened foods/drinks\n Go for annual health checkups\n\nWould you like me to explain diet or exercise in more detail?"]
+    },
+    "non_diabetic_diet":{
+        "patterns": ["What diet should I follow?","Non diabetic diet plan","Foods to eat to prevent diabetes","Healthy diet tips"],
+        "responses": ["For prevention, focus on :\n Whole grains (brown rice, oats, millets)\n High-fiber fruits & vegetables\n Protein (dal, lentils, eggs, fish)\n Healthy fats (nuts, olive oil)\n Avoid excessive sweets & fried foods.\n\nWould you like a sample 1-day meal plan?" ]
+    },
+    "non_diabetic_exercise":{
+        "patterns": ["What exercise should I do?","Non diabetic exercise","How much should I walk?","Fitness for diabetes prevention"],
+        "responses": ["For prevention, try:\n 30–45 min brisk walking daily\n Jogging, cycling, or swimming 3–4x per week\n Yoga/meditation for stress management\n Strength training 2x a week.\n\nDo you want me to create a weekly exercise routine for you?"]
+    },
+    "non_diabetic_tests":{
+        "patterns": ["Should I still get tested?","Do I need sugar test?","Non diabetic checkups","When to test sugar?"],
+        "responses": ["Even if you’re non-diabetic, it's smart to check:\n Fasting Blood Sugar & HbA1c once a year.\n More frequently if you have family history, obesity, or high BP.\n\nWould you like me to explain what HbA1c test means?" ]
+    },
+    "non_diabetic_motivation":{
+        "patterns": ["Motivate me to stay healthy","Inspire me","Why should I care if I am not diabetic?","Is it really important?"],
+        "responses": ["Staying healthy now prevents problems later . Every step you take today (diet, exercise, balance) protects your heart, brain, and energy levels for life. ",
+        "Prevention is the greatest gift — you’re not just avoiding diabetes, you’re building a future full of energy and strength ."]
+    },
+    "pancreatitis_info":{
+        "patterns": ["What is pancreatitis?","Relation between pancreatitis and diabetes","Does pancreatitis cause diabetes?","Pancreatitis complications"],
+        "responses": [" Pancreatitis = inflammation of the pancreas.\n- It can be acute (sudden, painful) or chronic (long-lasting).\n- The pancreas makes insulin. In pancreatitis, insulin-producing cells can be damaged → leading to diabetes (called Type 3c Diabetes).\n\nWould you like me to explain symptoms or treatment options?" ]
+    },
+    "pancreatitis_symptoms":{
+        "patterns": ["Symptoms of pancreatitis","How do I know if I have pancreatitis?","Pancreatitis signs"],
+        "responses": [" Pancreatitis symptoms:\n- Severe abdominal pain (radiating to back)\n- Nausea, vomiting\n- Fever\n- Swollen abdomen\n- Sudden diabetes diagnosis with digestion problems.\n\nChronic pancreatitis can cause long-term diabetes due to β-cell loss." ]
+    },
+    "gallbladder_info":{
+        "patterns": ["What is the link between gallbladder and diabetes?","Gallbladder disease and sugar","Does diabetes affect gallbladder?"],
+        "responses": [" Diabetes increases risk of gallstones (stone formation in gallbladder) due to slow digestion and obesity.\n- Gallbladder dysfunction can worsen pancreatitis risk.\n- Gallstones may block pancreatic ducts → triggering pancreatitis → diabetes.\n\nWould you like me to explain prevention or treatment options?"]
+    },
+    "kidney_diabetes":{
+        "patterns": ["How does diabetes affect kidneys?","Diabetes and kidney failure","What is diabetic nephropathy?","Kidney impact due to high sugar" ],
+        "responses": [" High blood sugar damages kidney filters over time → condition called Diabetic Nephropathy.\nStages:\n Microalbuminuria (protein leak in urine)\n Decline in kidney function (eGFR falls)\n End-stage renal disease → dialysis/transplant.\n\nPrevention = good sugar control, low-salt diet, BP management." ]
+    },
+    "kidney_symptoms":{
+        "patterns": ["What are symptoms of kidney damage?","Early signs of kidney problem","Kidney issues in diabetes"],
+        "responses": [" Early symptoms of kidney damage:\n- Swelling in feet/ankles\n- Foamy urine (protein leak)\n- Fatigue\n- High BP\n- Low appetite.\n\nRegular urine & blood tests (UACR, eGFR) are vital for diabetics."]
+    },
+    "pancreas_info":{
+        "patterns": ["Tell me about the pancreas","What does pancreas do?","Pancreas and diabetes link"],
+        "responses": [" Pancreas has two key functions:\n- Digestive enzymes (break down food)\n- Hormones → Insulin & Glucagon (control blood sugar).\n\n In diabetes:\n- Type 1 → immune system destroys β-cells (no insulin).\n- Type 2 → pancreas makes insulin, but body resists.\n- Chronic pancreatitis/pancreas surgery → loss of insulin → diabetes."]
+    },
+    "pregnant_type1":{
+        "patterns": ["Pregnancy with type 1 diabetes","I am pregnant and have type 1 diabetes","Type 1 diabetic lady during pregnancy","Risks for mother and baby with diabetes"],
+        "responses": [" Pregnancy with Type 1 Diabetes needs careful monitoring:\n- Risks for mother: high BP, pre-eclampsia, infections, difficult labor.\n- Risks for baby: congenital malformations, large baby (macrosomia), stillbirth, neonatal hypoglycemia.\n\nCare plan = strict sugar control (HbA1c), frequent insulin adjustment, balanced diet, and hospital delivery planning."]
+    },
+    "pregnant_type1_diet":{
+        "patterns": ["What diet should a pregnant lady with type 1 follow?","Pregnancy diabetes diet","Food plan for type 1 diabetes pregnancy"],
+        "responses": [" Diet plan for Type 1 diabetic pregnant woman:\n- Frequent small meals (3 major + 3 snacks)\n- Complex carbs (whole grains, vegetables)\n- Lean protein (dal, pulses, eggs, fish)\n- Folic acid & iron rich foods\n- Avoid refined sugars, soft drinks, fried food.\n\n Needs personalized plan with dietitian + doctor." ]
+    },
+    "heart_diabetes":{
+        "patterns": [
+        "How does diabetes affect the heart?",
+        "Heart disease and diabetes",
+        "Why are diabetics at risk for heart attacks?",
+        "Cardiovascular complications of diabetes"],
+        "responses": [" Diabetes accelerates heart disease risk:\n- Damages blood vessels & nerves controlling the heart\n- Causes high cholesterol & high BP\n- Increases risk of heart attack & stroke.\n\nPrevention = strict sugar + BP + cholesterol control, regular exercise, no smoking." ]
+    },
+    "heart_symptoms":{
+        "patterns": [
+        "What heart symptoms should a diabetic watch for?",
+        "How do I know if my heart is affected?",
+        "Heart warning signs in diabetes"],
+        "responses": ["Warning signs:\n- Chest pain or tightness\n- Shortness of breath\n- Fatigue with little effort\n- Irregular heartbeat\n\n Sometimes, diabetics have 'silent heart attacks' with NO chest pain. Regular ECG/echo is vital." ]
+    },
+    "eyes_diabetes":{
+        "patterns": [
+        "How does diabetes affect my eyes?",
+        "Can diabetes cause blindness?",
+        "Diabetic eye disease"],
+        "responses": [
+            " Diabetes can damage small blood vessels in the retina → Diabetic Retinopathy.\nStages:\n Mild → small leaks\n Moderate → swelling & blurred vision\n⿣ Severe → new abnormal vessels → bleeding → blindness.\n\nRegular eye exams (fundoscopy/retinal scan) every year are mandatory."]
+    },
+    "eyes_symptoms":{
+        "patterns": [
+        "What are eye symptoms of diabetes?",
+        "My vision is blurry, is it diabetes?",
+        "Eye warning signs in diabetes" ],
+        "responses": [" Symptoms:\n- Blurred vision\n- Spots or dark strings (floaters)\n- Sudden vision loss\n- Eye pain or pressure.\n\nImmediate checkup is required if sudden loss of vision occurs." ]
+    },
+    "nerves_diabetes":{
+        "patterns": [
+        "What is diabetic neuropathy?",
+        "How does diabetes damage nerves?",
+        "Nerve problems in diabetes"],
+        "responses": [" Diabetic Neuropathy = nerve damage due to high blood sugar.\nTypes:\n- Peripheral: numbness, tingling in feet & hands\n- Autonomic: affects digestion, bladder, sexual health\n- Proximal: hip/thigh pain\n- Focal: sudden weakness in one nerve (like eye or face).\n\n Nerve care = strict sugar control + B12 support + foot protection."]
+    },
+    "nerves_symptoms":{
+        "patterns": [
+        "What are symptoms of neuropathy?",
+        "I feel tingling in my feet",
+        "Numbness in legs diabetes"],
+        "responses": [" Symptoms:\n- Numbness, burning, tingling in feet/hands\n- Weak grip or unsteady walk\n- Stomach bloating or constipation (autonomic damage)\n- Erectile dysfunction in men.\n\nDaily foot check is essential to prevent unnoticed injuries."]
+    },
+    "liver_diabetes":{
+        "patterns": [
+        "Does diabetes affect the liver?",
+        "What is fatty liver in diabetes?",
+        "Liver complications of diabetes"],
+        "responses": [ " Diabetes increases risk of Non-Alcoholic Fatty Liver Disease (NAFLD).\n- Excess fat builds in liver cells.\n- Can progress to hepatitis, fibrosis, cirrhosis.\n- Linked with obesity & high cholesterol.\n\nPrevention = weight loss, exercise, balanced diet, sugar control."]
+    },
+    "liver_symptoms":{
+        "patterns": [
+        "What are symptoms of liver damage?",
+        "Signs of fatty liver in diabetes",
+        "Liver warning signs"],
+        "responses": [ " Early stages → no symptoms.\nAdvanced stages:\n- Fatigue\n- Pain in upper right abdomen\n- Swollen belly\n- Yellow eyes/skin (jaundice).\n\n Regular liver function"]
+    },
+    "weekly_meal_plan":{
+        "patterns": ["Can you give me a 7-day meal plan for diabetes?","Share a weekly diet chart for diabetics.","What should I eat for the whole week with diabetes?","Give me a diabetes meal rotation plan.","Suggest a weekly balanced diet for diabetics."],
+        "responses": ["Here’s a sample 7-day diabetes-friendly meal plan 🗓. Each day balances carbs, protein, healthy fats, and fiber.\n\n Would you like me to show it day by day?"]
+    },
+    "day1_plan":{
+        "patterns": ["What’s the meal plan for Day 1?","Tell me Day 1 diet plan.","Day 1 food chart please."],
+        "responses": [" *Day 1 Meal Plan:\n- **Breakfast: Vegetable upma + 1 boiled egg\n- **Snack: Apple + 5 almonds\n- **Lunch: 2 whole wheat chapatis + dal + sabzi + curd\n- **Snack: Green tea + roasted chana\n- **Dinner*: Grilled chicken/fish or paneer + sautéed veggies + small portion brown rice"]
+    },
+    "day2_plan":{
+        "patterns": ["What’s the meal plan for Day 2?","Tell me Day 2 diet plan.","Day 2 food chart please."],
+        "responses": [" *Day 2 Meal Plan:\n- **Breakfast: Oats porridge with flaxseeds + 1 boiled egg\n- **Snack: Guava slices + walnuts\n- **Lunch: Quinoa pulao with mixed veggies + dal + salad\n- **Snack: Buttermilk + roasted makhana\n- **Dinner*: Palak paneer + 2 chapatis (multigrain) + cucumber salad"]
+    },
+    "day3_plan":{
+        "patterns": ["What’s the meal plan for Day 3?","Tell me Day 3 diet plan.","Day 3 food chart please."],
+        "responses": [" *Day 3 Meal Plan:\n- **Breakfast: Ragi dosa + coconut chutney\n- **Snack: Papaya bowl + 6 almonds\n- **Lunch: Brown rice + rajma curry + stir-fried beans\n- **Snack: Green tea + handful of peanuts\n- **Dinner*: Grilled salmon/paneer tikka + spinach soup"]
+    },
+    "day4_plan":{
+        "patterns": ["What’s the meal plan for Day 4?","Tell me Day 4 diet plan.","Day 4 food chart please."],
+        "responses": [" *Day 4 Meal Plan:\n- **Breakfast: Vegetable poha + 1 boiled egg\n- **Snack: Orange slices + chia seeds\n- **Lunch: 2 chapatis + lauki sabzi + dal + salad\n- **Snack: Curd with flaxseeds\n- **Dinner*: Grilled chicken/paneer curry + sautéed broccoli + quinoa"]
+    },
+    "day5_plan":{
+        "patterns": [ "What’s the meal plan for Day 5?","Tell me Day 5 diet plan.","Day 5 food chart please." ],
+        "responses": [" *Day 5 Meal Plan:\n- **Breakfast: Moong dal chilla + mint chutney\n- **Snack: Apple + sunflower seeds\n- **Lunch: Brown rice + sambar + bhindi fry\n- **Snack: Herbal tea + roasted chickpeas\n- **Dinner*: Grilled fish/paneer + green salad + millet roti"]
+    },
+    "day6_plan":{
+        "patterns": ["What’s the meal plan for Day 6?","Tell me Day 6 diet plan.","Day 6 food chart please."],
+        "responses": [" *Day 6 Meal Plan:\n- **Breakfast: Vegetable oats + 1 boiled egg\n- **Snack: Pear slices + pumpkin seeds\n- **Lunch: 2 multigrain chapatis + dal + spinach sabzi + salad\n- **Snack: Buttermilk + roasted peanuts\n- **Dinner*: Grilled tofu/paneer + stir-fried mushrooms + brown rice"]
+    },
+    "day7_plan":{
+        "patterns": ["What’s the meal plan for Day 7?","Tell me Day 7 diet plan.","Day 7 food chart please."],
+        "responses": [" *Day 7 Meal Plan:\n- **Breakfast: Vegetable idli + sambhar\n- **Snack: Guava + flaxseed mix\n- **Lunch: Quinoa khichdi with dal + salad\n- **Snack: Green tea + roasted makhana\n- **Dinner*: Grilled chicken/fish or paneer curry + sautéed beans + 1 chapati"]
+    },
+    "snacks_overview":{
+        "patterns": ["What snacks can I eat with diabetes?","Suggest safe snacks for diabetics.","Can I snack between meals if I have diabetes?","What’s the best evening snack for diabetics?","Are there quick snack ideas for diabetes control?"],
+        "responses": ["Healthy snacks are important for controlling sugar spikes. Great options include:\n Roasted chana, almonds, or peanuts\n Buttermilk or Greek yogurt\n Raw veggies with hummus\n Fruits with skin (like apple, guava)\n Green tea with roasted makhana","Snacking is fine as long as portions are controlled and choices are healthy. Would you like me to suggest *low-carb snacks* or *protein-rich snacks*?"]
+    },
+    "lowcarb_snacks":{
+        "patterns": ["Give me low-carb snacks for diabetes.","Suggest some low-carb snack options.","Best keto-friendly snacks for diabetes?"],
+        "responses": ["Here are some *low-carb diabetic-friendly snacks*:\n Cucumber slices with peanut butter\n Lettuce wraps with paneer/chicken\n Boiled eggs\n Avocado slices with lemon\n Handful of nuts (unsalted almonds, walnuts)","These snacks help avoid sudden blood sugar spikes."]
+    },
+    "protein_snacks":{
+        "patterns": ["What protein snacks are good for diabetics?","Suggest high-protein snacks.","Give me protein-rich snacks for diabetes."],
+        "responses": ["Protein-rich snacks are great for keeping you full and stabilizing sugar:\n Greek yogurt with flaxseeds\n Roasted soybeans\n Grilled chicken strips\n Egg muffins\n Sprouts salad","Would you like to see *snacks for sweet cravings*?"]
+    },
+    "cravings":{
+        "patterns": ["I crave sweets, what can I do?","Can diabetics eat chocolate?","What’s a healthy substitute for sweets?","How to handle sugar cravings?","Best sugar alternatives for diabetics?"],
+        "responses": ["It’s normal to crave sweets, but you can satisfy them safely:\n Dark chocolate (70%+ cocoa) in moderation\n Fresh fruits like berries\n Sugar-free yogurt\n Dates (1–2 only, occasionally)\n Use natural sweeteners like stevia instead of sugar","Tip: Pair fruit with protein (like apple + peanut butter) to avoid sugar spikes."]
+    },
+
+
+
+
+
+    "goodbye": {
+        "patterns": ["bye", "goodbye", "later", "see you"],
+        "responses": ["Goodbye! Stay healthy and remember to consult a professional for any serious health concerns.",
+                      "Take care! Feel free to ask if you have more questions."]
+    },
+    "thanks": {
+        "patterns": ["thanks", "thank you", "that helps", "appreciate it"],
+        "responses": ["You're welcome!", "I'm glad I could help.", "No problem!"]
+    },
+    # The new "family_history" intent has been added below.
+    "family_history": {
+        "patterns": [
+            "do you have family history of diabetes",
+            "anyone in my family has diabetes",
+            "my parents have diabetes"
+        ],
+        "responses": [
+            "Yes, family history increases the risk of developing diabetes.",
+            "If your parents or siblings have diabetes, your chances are higher too."
+        ]
+    },
+    "default": {
+        "patterns": [], # This intent is a fallback, so it has no patterns.
+        "responses": ["I'm sorry, I don't have information on that topic. Please ask about preventive health, symptoms, or vaccinations, or consult a professional."]
+    },
+}
+
+def preprocess_input(sentence):
+    """
+    Tokenizes and lemmatizes the user's input sentence.
+    Lemmatization reduces words to their base or root form (e.g., "running" -> "run").
+    """
+    tokens = word_tokenize(sentence.lower())
+    lemmas = [lemmatizer.lemmatize(word) for word in tokens]
+    return lemmas
+
+def find_intent(user_input_lemmas):
+    """
+    Finds the most likely intent based on the processed user input.
+    This simple implementation counts keyword matches. A real-world
+    model would use a machine learning algorithm.
+    """
+    # Create a list of all pattern lemmas for comparison
+    all_patterns = []
+    for intent_name, intent_data in intents.items():
+        for pattern in intent_data["patterns"]:
+            all_patterns.append((intent_name, preprocess_input(pattern)))
+
+    best_match_count = 0
+    best_intent = "default"
+
+    for intent_name, pattern_lemmas in all_patterns:
+        match_count = sum(1 for lemma in user_input_lemmas if lemma in pattern_lemmas)
+        if match_count > best_match_count:
+            best_match_count = match_count
+            best_intent = intent_name
+
+    return best_intent
+
+def get_response(user_input):
+    """
+    Gets a random response from the identified intent.
+    """
+    processed_input = preprocess_input(user_input)
+    intent = find_intent(processed_input)
+    return random.choice(intents[intent]["responses"])
+
+def main():
+    """
+    Main function to run the chatbot in a loop.
+    """
+    print("Welcome to the NLTK Public Health Chatbot!")
+    print("Ask me about preventive health, common symptoms, or vaccination.")
+    print("Type 'quit' or 'exit' to end the conversation.")
+
+    while True:
+        user_message = input("You: ")
+        if user_message.lower() in ["quit", "exit"]:
+            print("Chatbot: Goodbye! Stay healthy.")
+            break
+
+        response = get_response(user_message)
+        print(f"Chatbot: {response}")
+
+if __name__ == "__main__":
+    main()
